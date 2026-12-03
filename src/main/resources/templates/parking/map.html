@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/header :: head('Plan Interactif du Parking')}"></head>
+<body>
+
+<header th:replace="~{fragments/header :: navbar}"></header>
+
+<main class="container-fluid px-4 py-4 flex-grow-1">
+
+    <div th:replace="~{fragments/header :: alerts}"></div>
+
+    <!-- Title and Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-grid-3x3-gap-fill text-primary me-2"></i>Plan Visuel & Interactif du Parking</h2>
+            <p class="text-muted mb-0">Visualisation cartographique 2D temps réel de toutes les places de stationnement.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-secondary shadow-sm" onclick="window.location.reload();">
+                <i class="bi bi-arrow-clockwise me-1"></i> Actualiser
+            </button>
+            <a sec:authorize="hasAnyRole('ADMIN', 'OPERATOR')" th:href="@{/records}" class="btn btn-primary shadow-sm">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Enregistrer Entrée
+            </a>
+            <a sec:authorize="hasRole('USER')" th:href="@{/reservations}" class="btn btn-primary shadow-sm">
+                <i class="bi bi-calendar-plus me-1"></i> Réserver une Place
+            </a>
+        </div>
+    </div>
+
+    <!-- Interactive Legend and Filter Bar -->
+    <div class="card p-3 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <!-- Color Legend -->
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <span class="fw-bold text-muted small text-uppercase">Légende :</span>
+                <span class="d-flex align-items-center">
+                    <span class="badge bg-success me-1 px-2 py-1"><i class="bi bi-check-lg"></i></span> Libre
+                </span>
+                <span class="d-flex align-items-center">
+                    <span class="badge bg-danger me-1 px-2 py-1"><i class="bi bi-car-front-fill"></i></span> Occupée
+                </span>
+                <span class="d-flex align-items-center">
+                    <span class="badge bg-warning text-dark me-1 px-2 py-1"><i class="bi bi-clock-fill"></i></span> Réservée
+                </span>
+                <span class="d-flex align-items-center">
+                    <span class="badge bg-secondary me-1 px-2 py-1"><i class="bi bi-slash-circle-fill"></i></span> Hors Service
+                </span>
+            </div>
+
+            <!-- Filters -->
+            <form th:action="@{/parking/map}" method="get" class="d-flex align-items-center gap-2">
+                <select name="zone" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Toutes les zones</option>
+                    <option th:each="z : ${allZones}" th:value="${z}" th:text="${z}" th:selected="${z == selectedZone}"></option>
+                </select>
+                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">Tous les statuts</option>
+                    <option value="LIBRE" th:selected="${selectedStatus?.name() == 'LIBRE'}">Libre</option>
+                    <option value="OCCUPEE" th:selected="${selectedStatus?.name() == 'OCCUPEE'}">Occupée</option>
+                    <option value="RESERVEE" th:selected="${selectedStatus?.name() == 'RESERVEE'}">Réservée</option>
+                    <option value="HORS_SERVICE" th:selected="${selectedStatus?.name() == 'HORS_SERVICE'}">Hors Service</option>
+                </select>
+                <a th:href="@{/parking/map}" class="btn btn-sm btn-outline-secondary">Réinitialiser</a>
+            </form>
+        </div>
+    </div>
+
+    <!-- Parking Map Graphical Zones -->
+    <div th:each="entry : ${spacesByZone}" class="mb-5">
+        <div class="card p-4 shadow-sm border-0">
+            <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-2">
+                <h4 class="fw-bold mb-0">
+                    <i class="bi bi-geo-alt-fill text-danger me-2"></i><span th:text="${entry.key}">Zone A</span>
+                </h4>
+                <span class="badge bg-dark rounded-pill px-3 py-2" th:text="${entry.value.size()} + ' places'">6 places</span>
+            </div>
+
+            <!-- Parking slots grid layout -->
+            <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-6 g-3">
+                <div class="col" th:each="space : ${entry.value}">
+                    <div class="card h-100 text-center p-3 spot-card border-2"
+                         th:classappend="${space.status.name() == 'LIBRE'} ? 'border-success bg-success bg-opacity-10' :
+                                        (${space.status.name() == 'OCCUPEE'} ? 'border-danger bg-danger bg-opacity-10' :
+                                        (${space.status.name() == 'RESERVEE'} ? 'border-warning bg-warning bg-opacity-10' : 'border-secondary bg-secondary bg-opacity-10'))"
+                         data-bs-toggle="modal"
+                         th:data-bs-target="'#spotModal-' + ${space.id}">
+
+                        <!-- Type Icon & Badge -->
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge bg-dark text-white font-monospace small" th:text="${space.type}">STANDARD</span>
+                            <span th:if="${space.type.name() == 'VIP'}" class="text-warning"><i class="bi bi-star-fill"></i></span>
+                            <span th:if="${space.type.name() == 'PMR'}" class="text-info"><i class="bi bi-person-wheelchair"></i></span>
+                            <span th:if="${space.type.name() == 'ABONNE'}" class="text-primary"><i class="bi bi-card-checklist"></i></span>
+                        </div>
+
+                        <!-- Spot Number -->
+                        <h4 class="fw-bold my-2" th:text="${space.spaceNumber}">A-01</h4>
+
+                        <!-- Status Icon & Graphic -->
+                        <div class="my-2">
+                            <span th:if="${space.status.name() == 'LIBRE'}" class="text-success fs-1">
+                                <i class="bi bi-p-circle"></i>
+                            </span>
+                            <span th:if="${space.status.name() == 'OCCUPEE'}" class="text-danger fs-1">
+                                <i class="bi bi-car-front-fill"></i>
+                            </span>
+                            <span th:if="${space.status.name() == 'RESERVEE'}" class="text-warning fs-1">
+                                <i class="bi bi-calendar-check-fill"></i>
+                            </span>
+                            <span th:if="${space.status.name() == 'HORS_SERVICE'}" class="text-secondary fs-1">
+                                <i class="bi bi-slash-circle-fill"></i>
+                            </span>
+                        </div>
+
+                        <!-- Status Label & Current Occupant -->
+                        <div>
+                            <span class="badge"
+                                  th:classappend="${space.status.name() == 'LIBRE'} ? 'badge-libre' :
+                                                 (${space.status.name() == 'OCCUPEE'} ? 'badge-occupee' :
+                                                 (${space.status.name() == 'RESERVEE'} ? 'badge-reservee' : 'badge-hors-service'))"
+                                  th:text="${space.status}">LIBRE</span>
+                        </div>
+
+                        <div th:if="${space.currentOccupantReg}" class="mt-2 text-truncate small fw-bold text-dark">
+                            <i class="bi bi-upc-scan me-1"></i><span th:text="${space.currentOccupantReg}">AB-123-CD</span>
+                        </div>
+                    </div>
+
+                    <!-- Spot Details Modal -->
+                    <div class="modal fade" th:id="'spotModal-' + ${space.id}" tabindex="-1" aria-hidden="true">
+                        <div class="modal-dialog modal-dialog-centered">
+                            <div class="modal-content">
+                                <div class="modal-header bg-light">
+                                    <h5 class="modal-title fw-bold">
+                                        <i class="bi bi-info-circle text-primary me-2"></i>Détails Place <span th:text="${space.spaceNumber}">A-01</span>
+                                    </h5>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                </div>
+                                <div class="modal-body text-start">
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6"><strong>Zone :</strong> <span th:text="${space.zone}">Zone A</span></div>
+                                        <div class="col-6"><strong>Type :</strong> <span class="badge bg-secondary" th:text="${space.type}">VIP</span></div>
+                                        <div class="col-6"><strong>Statut :</strong> <span class="badge"
+                                                    th:classappend="${space.status.name() == 'LIBRE'} ? 'badge-libre' :
+                                                                   (${space.status.name() == 'OCCUPEE'} ? 'badge-occupee' :
+                                                                   (${space.status.name() == 'RESERVEE'} ? 'badge-reservee' : 'badge-hors-service'))"
+                                                    th:text="${space.status}">OCCUPEE</span></div>
+                                        <div class="col-6"><strong>Tarif Horaire :</strong> <span th:text="${space.hourlyRate} + ' Ar / h'">3.50 Ar / h</span></div>
+                                    </div>
+
+                                    <!-- If Occupied, Show Occupant Info -->
+                                    <div th:if="${space.status.name() == 'OCCUPEE'}" class="alert alert-danger mb-3">
+                                        <h6 class="fw-bold mb-1"><i class="bi bi-car-front-fill me-1"></i>Véhicule en cours de stationnement</h6>
+                                        <div><strong>Immatriculation :</strong> <span th:text="${space.currentOccupantReg}">AB-123-CD</span></div>
+                                        <div th:if="${space.currentOccupantEntryTime}">
+                                            <strong>Entrée :</strong> <span th:text="${#temporals.format(space.currentOccupantEntryTime, 'dd/MM/yyyy HH:mm')}">13/10 10:15</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Quick Actions for Staff: ADMIN, MANAGER, OPERATOR -->
+                                    <div sec:authorize="hasAnyRole('ADMIN', 'MANAGER', 'OPERATOR')">
+                                        <hr>
+                                        <h6 class="fw-bold mb-2">Actions Rapides sur cette place :</h6>
+
+                                        <!-- If Occupied, allow quick exit for ADMIN & OPERATOR -->
+                                        <div th:if="${space.status.name() == 'OCCUPEE'}" class="mb-3" sec:authorize="hasAnyRole('ADMIN', 'OPERATOR')">
+                                            <form th:action="@{/records/exit}" method="post">
+                                                <input type="hidden" name="identifier" th:value="${space.currentOccupantReg != null ? space.currentOccupantReg : space.spaceNumber}">
+                                                <button type="submit" class="btn btn-danger w-100">
+                                                    <i class="bi bi-box-arrow-right me-1"></i> Valider Sortie & Facturation
+                                                </button>
+                                            </form>
+                                        </div>
+
+                                        <!-- Status Changer Form -->
+                                        <form th:action="@{/parking/map/spaces/{id}/status(id=${space.id})}" method="post" class="d-flex gap-2">
+                                            <select name="status" class="form-select">
+                                                <option value="LIBRE" th:selected="${space.status.name() == 'LIBRE'}">Libre</option>
+                                                <option value="OCCUPEE" th:selected="${space.status.name() == 'OCCUPEE'}">Occupée</option>
+                                                <option value="RESERVEE" th:selected="${space.status.name() == 'RESERVEE'}">Réservée</option>
+                                                <option value="HORS_SERVICE" th:selected="${space.status.name() == 'HORS_SERVICE'}">Hors Service</option>
+                                            </select>
+                                            <button type="submit" class="btn btn-outline-dark text-nowrap">Changer Statut</button>
+                                        </form>
+                                    </div>
+
+                                    <!-- For USER role -->
+                                    <div sec:authorize="hasRole('USER')" th:if="${space.status.name() == 'LIBRE'}" class="mt-3">
+                                        <hr>
+                                        <a th:href="@{/reservations}" class="btn btn-primary w-100">
+                                            <i class="bi bi-calendar-plus me-1"></i> Réserver un créneau
+                                        </a>
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<footer th:replace="~{fragments/header :: footer}"></footer>
+
+</body>
+</html>

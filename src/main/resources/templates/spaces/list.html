@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/header :: head('Gestion des Places')}"></head>
+<body>
+
+<header th:replace="~{fragments/header :: navbar}"></header>
+
+<main class="container-fluid px-4 py-4 flex-grow-1">
+
+    <div th:replace="~{fragments/header :: alerts}"></div>
+
+    <!-- Header & Action Button -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-signpost-2 text-primary me-2"></i>Gestion des Places et des Zones</h2>
+            <p class="text-muted mb-0">Configuration, tarification et administration des emplacements de parking.</p>
+        </div>
+        <div sec:authorize="hasRole('ADMIN')">
+            <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#createSpaceModal">
+                <i class="bi bi-plus-circle me-1"></i> Ajouter une Place
+            </button>
+        </div>
+    </div>
+
+    <!-- Filter Bar Card -->
+    <div class="card p-3 mb-4">
+        <form th:action="@{/spaces}" method="get" class="row g-2 align-items-center">
+            <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Filtrer par Zone :</label>
+                <select name="zone" class="form-select">
+                    <option value="">Toutes les zones</option>
+                    <option th:each="z : ${allZones}" th:value="${z}" th:text="${z}" th:selected="${z == selectedZone}"></option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Filtrer par Type :</label>
+                <select name="type" class="form-select">
+                    <option value="">Tous les types</option>
+                    <option value="STANDARD" th:selected="${selectedType?.name() == 'STANDARD'}">Standard</option>
+                    <option value="PMR" th:selected="${selectedType?.name() == 'PMR'}">PMR (Mobilité Réduite)</option>
+                    <option value="VIP" th:selected="${selectedType?.name() == 'VIP'}">VIP</option>
+                    <option value="ABONNE" th:selected="${selectedType?.name() == 'ABONNE'}">Abonné</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small text-muted mb-1">Filtrer par Statut :</label>
+                <select name="status" class="form-select">
+                    <option value="">Tous les statuts</option>
+                    <option value="LIBRE" th:selected="${selectedStatus?.name() == 'LIBRE'}">Libre</option>
+                    <option value="OCCUPEE" th:selected="${selectedStatus?.name() == 'OCCUPEE'}">Occupée</option>
+                    <option value="RESERVEE" th:selected="${selectedStatus?.name() == 'RESERVEE'}">Réservée</option>
+                    <option value="HORS_SERVICE" th:selected="${selectedStatus?.name() == 'HORS_SERVICE'}">Hors Service</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex align-items-end gap-2">
+                <button type="submit" class="btn btn-secondary w-100">
+                    <i class="bi bi-funnel-fill me-1"></i> Filtrer
+                </button>
+                <a th:href="@{/spaces}" class="btn btn-outline-secondary">Effacer</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Parking Spaces Table -->
+    <div class="card p-4">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>N° Place</th>
+                        <th>Zone</th>
+                        <th>Type</th>
+                        <th>Tarif Horaire</th>
+                        <th>Statut Actuel</th>
+                        <th>Occupant Actuel</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:if="${spacesPage.content.isEmpty()}">
+                        <td colspan="7" class="text-center text-muted py-4">Aucune place trouvée pour les critères sélectionnés.</td>
+                    </tr>
+                    <tr th:each="space : ${spacesPage.content}">
+                        <td class="fw-bold fs-5 text-primary" th:text="${space.spaceNumber}">A-01</td>
+                        <td><span class="badge bg-light text-dark border" th:text="${space.zone}">Zone A</span></td>
+                        <td>
+                            <span class="badge bg-secondary" th:text="${space.type}">STANDARD</span>
+                        </td>
+                        <td class="fw-bold" th:text="${space.hourlyRate} + ' Ar / h'">2.00 Ar / h</td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${space.status.name() == 'LIBRE'} ? 'badge-libre' :
+                                                 (${space.status.name() == 'OCCUPEE'} ? 'badge-occupee' :
+                                                 (${space.status.name() == 'RESERVEE'} ? 'badge-reservee' : 'badge-hors-service'))"
+                                  th:text="${space.status}">LIBRE</span>
+                        </td>
+                        <td>
+                            <span th:if="${space.currentOccupantReg}" class="badge bg-dark" th:text="${space.currentOccupantReg}">AB-123-CD</span>
+                            <span th:unless="${space.currentOccupantReg}" class="text-muted small">-</span>
+                        </td>
+                        <td class="text-end">
+                            <!-- Quick Status Change Form: ADMIN, MANAGER, OPERATOR -->
+                            <form sec:authorize="hasAnyRole('ADMIN', 'MANAGER', 'OPERATOR')" th:action="@{/spaces/{id}/status(id=${space.id})}" method="post" class="d-inline">
+                                <select name="status" class="form-select form-select-sm d-inline-block w-auto me-1" onchange="this.form.submit()">
+                                    <option value="LIBRE" th:selected="${space.status.name() == 'LIBRE'}">Libre</option>
+                                    <option value="OCCUPEE" th:selected="${space.status.name() == 'OCCUPEE'}">Occupée</option>
+                                    <option value="RESERVEE" th:selected="${space.status.name() == 'RESERVEE'}">Réservée</option>
+                                    <option value="HORS_SERVICE" th:selected="${space.status.name() == 'HORS_SERVICE'}">Hors-service</option>
+                                </select>
+                            </form>
+
+                            <!-- Delete Form: ADMIN ONLY -->
+                            <form sec:authorize="hasRole('ADMIN')" th:action="@{/spaces/{id}/delete(id=${space.id})}" method="post" class="d-inline"
+                                  onsubmit="return confirm('Confirmez-vous la suppression de cette place ?');">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer la place">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        <div th:if="${spacesPage.totalPages > 1}" class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+            <span class="text-muted small">
+                Page <span th:text="${spacesPage.number + 1}">1</span> sur <span th:text="${spacesPage.totalPages}">5</span>
+            </span>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item" th:classappend="${spacesPage.first} ? 'disabled' : ''">
+                    <a class="page-link" th:href="@{/spaces(page=${spacesPage.number - 1}, zone=${selectedZone}, type=${selectedType}, status=${selectedStatus})}">Précédent</a>
+                </li>
+                <li class="page-item" th:classappend="${spacesPage.last} ? 'disabled' : ''">
+                    <a class="page-link" th:href="@{/spaces(page=${spacesPage.number + 1}, zone=${selectedZone}, type=${selectedType}, status=${selectedStatus})}">Suivant</a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Modal Create Space: ADMIN ONLY -->
+    <div sec:authorize="hasRole('ADMIN')" class="modal fade" id="createSpaceModal" tabindex="-1" aria-labelledby="createSpaceModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form th:action="@{/spaces/create}" th:object="${newSpace}" method="post">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title" id="createSpaceModalLabel"><i class="bi bi-plus-circle me-2"></i>Nouvelle Place de Parking</h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Numéro de la place *</label>
+                            <input type="text" th:field="*{spaceNumber}" class="form-control" placeholder="ex: D-01" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Zone *</label>
+                            <input type="text" th:field="*{zone}" class="form-control" placeholder="ex: Zone D" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Type de place *</label>
+                            <select th:field="*{type}" class="form-select" required>
+                                <option value="STANDARD">Standard</option>
+                                <option value="PMR">PMR (Mobilité Réduite)</option>
+                                <option value="VIP">VIP</option>
+                                <option value="ABONNE">Abonné</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Tarif Horaire (Ar) *</label>
+                            <input type="number" step="0.50" min="0" th:field="*{hourlyRate}" class="form-control" value="2.00" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Statut Initial</label>
+                            <select th:field="*{status}" class="form-select">
+                                <option value="LIBRE">Libre</option>
+                                <option value="HORS_SERVICE">Hors Service</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                        <button type="submit" class="btn btn-primary">Enregistrer la Place</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+</main>
+
+<footer th:replace="~{fragments/header :: footer}"></footer>
+
+</body>
+</html>
